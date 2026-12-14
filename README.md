@@ -35,7 +35,7 @@ Event ids move when the program does; `last` is the newest trace. The bug lives 
 
 Sensorium records one run (every call, return, and exception, with captured values) into a SQLite trace, and answers debugging questions from that trace in plain text. Four recorders write [trace format 4](docs/TRACE-FORMAT.md). One command line, `sensorium`, reads all four.
 
-- **Python**: `sensorium run -- <command>` uses PEP 669 (`sys.monitoring`). Python 3.12+, no runtime dependencies. A Python child (`subprocess`, `multiprocessing`, pytest-xdist) is recorded into that same run. `--no-children` or `SENSORIUM_NO_CHILDREN=1` records the parent only. A non-Python child is counted and not traced.
+- **Python**: `sensorium run -- <command>` uses PEP 669 (`sys.monitoring`). Python 3.12+, no runtime dependencies. A Python child (`subprocess`, `multiprocessing`, pytest-xdist) is recorded into that same run. `--no-children` or `SENSORIUM_NO_CHILDREN=1` records the parent only. A non-Python child is counted and not traced. `--witness` (off unless passed) adds an OS-event witness for that run: execs, connects, opens of watched files, privilege changes. If strace is missing or ptrace is blocked, the run still records and the trace says why. That is not zero events. [docs/visibility.md](docs/visibility.md).
 - **Rust**: `cargo sensorium test` or `cargo sensorium run`. Stable rustc, Linux. [rust/README.md](rust/README.md).
 - **TypeScript**: `sensorium ts run [--focus <spec>]… -- vitest run …` or `-- node --test …`. Node 24, vitest 4.1. [typescript/README.md](typescript/README.md).
 - **C**: `sensorium c run -- <cmd>` for a Linux x86-64 debug build (gcc or clang, `-O0` or `-Og`). [c/README.md](c/README.md).
@@ -204,7 +204,7 @@ The full wording is [docs/claims.md](docs/claims.md). `exceptions`, `watch`, `fl
 
 ## What a trace holds, and what it does not see
 
-A trace holds the process environment (minus what rule v1 withheld), stdout and stderr, the command line, source digests, and captured values. It does not see children by an unlisted mechanism, non-Python threads, files the program read, code outside the run root, the clock, or the network. Treat a trace as a core dump. [docs/visibility.md](docs/visibility.md). Redaction: [docs/redaction.md](docs/redaction.md).
+A trace holds the process environment (minus what rule v1 withheld), stdout and stderr, the command line, source digests, and captured values. Without `--witness` it does not see children by an unlisted mechanism, non-Python threads, files the program read, code outside the run root, the clock, or the network. `--witness` on a Python run records execs, connects, opens of watched files, and privilege changes, as bounded aggregates. It is off by default, and a trace that did not ask still says not witnessed rather than zero. Treat a trace as a core dump. [docs/visibility.md](docs/visibility.md). Redaction: [docs/redaction.md](docs/redaction.md).
 
 ## Overhead
 

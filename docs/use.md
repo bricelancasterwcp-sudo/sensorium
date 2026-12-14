@@ -57,7 +57,12 @@ that produced it.
 
 Recording captures calls, returns, raises and handled-events for code under
 the working directory the run started in, so `sensorium run -- pytest ...`
-traces your tests and your code, and not pytest's. `--focus module:qualname`
+traces your tests and your code, and not pytest's. `--witness` is a separate
+switch, off unless you pass it. It wraps that same run with strace (or
+`--witness-backend bpftrace`) and stores OS aggregates: exec, connect,
+opens of watched files, privilege changes. A missing tool or a blocked
+ptrace does not fail the run. `info` prints the status. The flag applies
+to `sensorium run` only. `--focus module:qualname`
 adds line-level capture with local-variable deltas for the named code;
 `--window QUALNAME` limits that capture to what runs inside one function's
 activations. Traces land in `~/.sensorium/traces` (or

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.5 (unreleased)
+
+Python package version stays **0.18.4**. `TRACE_FORMAT` stays **4**. OS-event records are `os_events_schema` **1**. Nothing here is a release.
+
+- **`sensorium run --witness`.** Optional OS-event witness for a Python run: execs, connects, opens of watched files, privilege changes. Off unless the flag is passed. The trace sets `capabilities.os_witness`. False prints as not witnessed, never as zero events. Aggregates are bounded (key, count, first and last observation id, `inferred`, `truncated`) with `os_events_overflow`. Strace is the default. `--witness-backend bpftrace` is the other path. A missing tool or a blocked ptrace does not fail the run. The trace and stderr say why. Stage 1 does not wrap Rust, TypeScript, or C runs. No custom kernel, no TPM.
+
 ## 0.18.4 — 2026-11-20
 
 **Agent skill.** Python **0.18.4**. `TRACE_FORMAT` stays **4**. `sensorium-rt` **0.7.3**, `sensorium-transform` **0.5.2**, `cargo-sensorium` **0.8.4**. TypeScript stays **0.6.2**.

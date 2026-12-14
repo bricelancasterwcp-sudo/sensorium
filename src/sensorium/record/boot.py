@@ -480,7 +480,7 @@ def _source_hashes(files) -> dict:
 
 
 def _write_run_meta(w, run_id, argv, focus, include, exclude, window,
-                    refocus_of, *, key, knobs) -> dict:
+                    refocus_of, *, key, knobs, witness) -> dict:
     # Rule v1 applies HERE, at the writer, before anything reaches disk:
     # `env` is what the trace holds and there is no moment at which the
     # plaintext was in the file. `env_hash` is taken over that stored
@@ -501,7 +501,7 @@ def _write_run_meta(w, run_id, argv, focus, include, exclude, window,
     w.set_meta("python", sys.version.split()[0])
     w.set_meta("recorder", _recorder_id())
     w.set_meta("lang", "python")
-    w.set_meta("capabilities", dict(CAPABILITIES))
+    w.set_meta("capabilities", {**CAPABILITIES, "os_witness": witness is not None})
     for k, v in git_info(Path.cwd()).items():
         w.set_meta(k, v)
     # main_thread_ident is written after the Tracer exists (its serial for the
@@ -529,7 +529,7 @@ def _write_run_meta(w, run_id, argv, focus, include, exclude, window,
 def _finalize_meta(w, *, exit_status, uncaught, stdin_consumed, children,
                    truncated_count, live_threads, entry, threads_started,
                    audit_errors, spawn_syscalls, task_errors,
-                   redaction, values, thread_starts, child_stats) -> None:
+                   redaction, values, thread_starts, child_stats, witness) -> None:
     """Close out the run. Runs after `w.seal()`, hence `set_meta_final`."""
     # How many values rule v1 took, counted by the hand that wrote them (B3)
     # -- captures taken by name or by content, output chunks and exception
@@ -585,6 +585,8 @@ def _finalize_meta(w, *, exit_status, uncaught, stdin_consumed, children,
     w.set_meta_final("source_hashes", _source_hashes(files))
     w.set_meta_final("exit_status", exit_status)
     w.set_meta_final("end_ts", time.time())
+    from sensorium.record.os_witness import write_witness_meta
+    write_witness_meta(w, witness)
     w.set_meta_final("late_writes", w.late_writes)   # read as late as possible
     w.set_meta_final("incomplete", False)
 
@@ -645,7 +647,7 @@ def _recording_gaps(live: list[str], dropped: int) -> str | None:
 
 def run_target(argv, *, focus=(), include=(), exclude=(), window=None,
                run_id=None, refocus_of=None, limits=None,
-               record_children=None):
+               record_children=None, witness=None):
     """Record one execution of `argv`. Returns (run_id, exit_status)."""
     run_id = run_id or paths.new_run_id()
     if not paths.is_valid_run_id(run_id):
@@ -674,8 +676,9 @@ def run_target(argv, *, focus=(), include=(), exclude=(), window=None,
     entry = (str(Path(argv[0]).resolve())
              if argv and str(argv[0]).endswith(".py") else None)
     w = _LateWriteGuard(TraceWriter(trace_path))
-    redaction = _write_run_meta(w, run_id, argv, focus, include, exclude,
-                                window, refocus_of, key=key, knobs=knobs)
+    redaction = _write_run_meta(
+        w, run_id, argv, focus, include, exclude, window, refocus_of,
+        key=key, knobs=knobs, witness=witness)
     truncated_before = capture.capture_stats["truncated"]
     values_before = rv.stats["values"]
     if limits is None:
@@ -775,7 +778,7 @@ def run_target(argv, *, focus=(), include=(), exclude=(), window=None,
                 task_errors=tracer.task_errors,
                 redaction=redaction,
                 values=rv.stats["values"] - values_before,
-                thread_starts=thread_starts, child_stats=child_stats)
+                thread_starts=thread_starts, child_stats=child_stats, witness=witness)
         finally:
             w.close()                  # never skipped: no leaked connection
             gaps = _recording_gaps(live, w.late_writes)

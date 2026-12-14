@@ -1,0 +1,21 @@
+2604  1797221937.964264 execve("/usr/bin/python3", ["python3", "prog.py"], 0x7fffa04e56a0 /* 44 vars */) = 0
+2604  1797221938.003228 connect(3, {sa_family=AF_INET, sin_port=htons(9), sin_addr=inet_addr("127.0.0.1")}, 16) = -1 ECONNREFUSED (Connection refused)
+2604  1797221938.003523 connect(3, {sa_family=AF_INET6, sin6_port=htons(9), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::1", &sin6_addr), sin6_scope_id=0}, 28) = -1 ECONNREFUSED (Connection refused)
+2605  1797221938.005067 execve("/bin/true", ["/bin/true"], 0x7ffc9c3ab8b0 /* 44 vars */) = 0
+2604  1797221938.006553 openat(AT_FDCWD, "/etc/shadow", O_RDONLY|O_CLOEXEC) = -1 EACCES (Permission denied)
+2604  1797221938.006602 openat(AT_FDCWD, ".netrc", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+2604  1797221938.006667 setuid(1000)    = 0
+2604  1797221938.007000 connect(3, {sa_family=AF_INET, sin_port=htons(9), sin_addr=inet_addr("127.0.0.1")}, 16) = 0
+2709  1797221962.269967 connect(3, {sa_family=AF_INET, sin_port=htons(81), sin_addr=inet_addr("203.0.113.5")}, 16 <unfinished ...>
+2708  1797221962.470026 openat(AT_FDCWD, "/tmp/not-a-secret", O_RDONLY|O_CLOEXEC) = 3
+2709  1797221964.228947 <... connect resumed>) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+2604  1797221938.007100 connect(4, {sa_family=AF_UNIX, sun_path="/tmp/sock"}, 110) = 0
+2606  1797221938.008000 execve("./tool", ["./tool"], 0x1 /* 10 vars */) = 0
+2604  1797221938.008100 openat(AT_FDCWD, "/home/ada/.ssh/id_ed25519", O_RDONLY|O_CLOEXEC) = 3
+2604  1797221938.008200 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=2605, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+2605  1797221938.008300 +++ exited with 0 +++
+2604  1797221938.008400 ptrace(PTRACE_ATTACH, 99, NULL, NULL) = 0
+2604  1797221938.008500 unshare(CLONE_NEWUSER) = -1 EPERM (Operation not permitted)
+2604  1797221938.008600 ptrace(PTRACE_PEEKDATA, 99, 0x1, NULL) = 0
+2604  1797221938.009000 openat(7, ".npmrc", O_RDONLY) = 3
+2604  1797221938.009100 capset(0x7ff, 0x7ff) = 0

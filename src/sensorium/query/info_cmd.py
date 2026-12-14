@@ -11,7 +11,7 @@ from collections import Counter
 
 from sensorium import paths, redact
 from sensorium.exit import ANSWERED
-from sensorium.query.caps import witness_gap
+from sensorium.query.os_events import os_event_lines
 from sensorium.query.fmt import fmt_exc
 from sensorium.query.help import RUN_HELP
 from sensorium.query.info_rust import rust_lines
@@ -24,7 +24,8 @@ from sensorium.query.info_typescript import (interp_suffix,
 # a second answer to how much of an environment `info` shows.
 from sensorium.query.refocus_world import (_capped, harness_exclusion,
                                            unverifiable_line)
-from sensorium.query.caps import print_elisions, print_truncated
+from sensorium.query.caps import (print_elisions, print_truncated,
+                                 witness_gap)
 from sensorium.query.vocab import exit_phrase, terms
 from sensorium.store.reader import Trace
 
@@ -290,6 +291,8 @@ def run(args) -> int:
           f"{dur}")
     print(f"recorder: {t.recorder}  lang: {t.lang}  "
           f"capabilities: {capabilities_line(t)}")
+    for line in os_event_lines(t):
+        print(line)
     print("recorded: " + "  ".join(f"{k} {counts.get(k, 0)}" for k in
                                    ("CALL", "RETURN", "RAISE", "HANDLED",
                                     "YIELD", "RESUME", "LINE")))

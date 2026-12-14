@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from sensorium.record.tracer import FocusSpec, Tracer
+from sensorium.store import db
 from sensorium.store.reader import Trace
 from sensorium.store.writer import TraceWriter
 
@@ -137,9 +138,9 @@ FINAL_META = {
 }
 
 
-_WITNESS = {"threads": ("threads_started", "live_threads"),
-            "children": ("children", "spawn_syscalls", "audit_errors"),
-            "stdin": ("stdin_consumed",)}
+# Same map `db.missing_required` uses, so a hand-built trace that declares
+# os_witness does not skip the keys a finalized trace has to carry.
+_WITNESS = db.WITNESS_KEYS
 
 
 def finalize_synthetic(w, **overrides) -> None:

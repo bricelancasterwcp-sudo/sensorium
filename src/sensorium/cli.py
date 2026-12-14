@@ -65,6 +65,19 @@ def _add_run_parser(sub):
                    help="do not record Python child processes (subprocess, "
                         "multiprocessing, pytest-xdist) into this run; "
                         "SENSORIUM_NO_CHILDREN=1 does the same")
+    p.add_argument("--witness", action="store_true",
+                   help="record OS events for this run (exec, connect, "
+                        "opens of watched files, privilege changes). Off "
+                        "unless this flag is passed. Linux, strace by "
+                        "default. If strace is missing or ptrace is blocked, "
+                        "the run still records and the trace says why. That "
+                        "is not zero events.")
+    p.add_argument("--witness-backend", default="strace",
+                   choices=("strace", "bpftrace"),
+                   help="userspace backend for --witness (default: strace). "
+                        "bpftrace needs extra privileges. Ignored without "
+                        "--witness. A backend that cannot start does not "
+                        "fail the run.")
     p.add_argument("--run-id", default=None, help=argparse.SUPPRESS)
     p.add_argument("--refocus-of", default=None, help=argparse.SUPPRESS)
     p.add_argument("target", nargs=argparse.REMAINDER)
@@ -89,17 +102,59 @@ def _run(args) -> int:
         return 2
     try:
         from sensorium.record.children import children_enabled
+        from sensorium.record.os_witness import (plan_witness, wrap_witness,
+                                                write_run_file)
+        plan = plan_witness(requested=bool(args.witness),
+                            backend=args.witness_backend)
+        if plan.wrap:
+            return wrap_witness(plan.backend, _child_argv(args, target))
         run_id, exit_status = boot.run_target(
             target, focus=args.focus, include=args.include,
             exclude=args.exclude, window=args.window,
             run_id=args.run_id, refocus_of=args.refocus_of, limits=limits,
-            record_children=False if args.no_children else children_enabled())
+            record_children=False if args.no_children else children_enabled(),
+            witness=plan.stamp)
     except boot.TargetError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
+    if plan.run_file:
+        try:
+            write_run_file(plan.run_file, run_id, exit_status)
+        except OSError as exc:
+            print(f"os witness: could not record the run id ({exc}).",
+                  file=sys.stderr)
     print(f"run: {run_id}")
     print(f"trace: {paths.traces_dir() / (run_id + '.db')}")
+    if plan.note:
+        print(plan.note, file=sys.stderr)
     return exit_status
+
+
+def _child_argv(args, target: list[str]) -> list[str]:
+    """The inner `sensorium run` argv. Same flags, so the wrapper does not
+    drop a cap or a focus the user passed."""
+    out = ["run"]
+    for flag, values in (("--focus", args.focus), ("--include", args.include),
+                         ("--exclude", args.exclude)):
+        for value in values or []:
+            out += [flag, value]
+    for flag, value in (("--window", args.window),
+                        ("--max-events", args.max_events),
+                        ("--max-bytes", args.max_bytes),
+                        ("--max-calls", args.max_calls),
+                        ("--run-id", args.run_id),
+                        ("--refocus-of", args.refocus_of)):
+        if value is not None:
+            out += [flag, value]
+    if args.no_cap:
+        out.append("--no-cap")
+    if args.no_children:
+        out.append("--no-children")
+    out.append("--witness")
+    out += ["--witness-backend", args.witness_backend]
+    out.append("--")
+    out.extend(target)
+    return out
 
 
 def main(argv=None) -> int:
