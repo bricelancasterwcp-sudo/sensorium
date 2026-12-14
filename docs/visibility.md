@@ -46,7 +46,8 @@ you would a core dump or a `.env`: sharing one shares all of the above, and
 Code that this run traced, for the Python recorder, Python code in files
 under the run's own root; for the Rust recorder, the workspace's own crates;
 for the TypeScript recorder, the eligible ES modules under the invocation's
-root. **Nothing else.** On a Python trace, no command here says anything about:
+root. **Nothing else, unless `--witness` was passed on a Python run.** On a
+Python trace recorded without that flag, no command here says anything about:
 
 - any child process, by any mechanism;
 - any thread not started through Python's own `threading` / `_thread`;
@@ -66,3 +67,25 @@ Rust and TypeScript recorders draw their boundaries the same way, in
 [../rust/HONESTY.md](../rust/HONESTY.md) and
 [../typescript/HONESTY.md](../typescript/HONESTY.md) with their blind-spot files
 beside them.
+
+## OS witness (off unless asked)
+
+`sensorium run --witness` records what that process tree did at the OS level, for the blind spots above that a userspace trace can see: execs (including a non-Python child), connects, opens of a watched set of files, and privilege changes. It is off by default. The trace declares `capabilities.os_witness`. False prints as not witnessed. It never prints as zero events. Rust, TypeScript, and C runs are not wrapped in this version. `refocus` re-runs the program and does not pass `--witness` on its own.
+
+The default backend is `strace` (`--witness-backend strace`). It traces children of the sensorium process and does not need root when the kernel lets a process ptrace its own children (`kernel.yama.ptrace_scope` 0 or 1). Scope 2 without root, scope 3, a missing `strace`, or a failed attach does not fail the run. The trace status is `unavailable` or `blocked`, the detail says why, and stderr prints the same fact. `--witness-backend bpftrace` is the other backend. It needs the privileges bpftrace needs. If it cannot compile its script, the run still records and the trace says so.
+
+Events are stored as bounded aggregates: a key, a count, the first and last witness observation id, and per-row `inferred` and `truncated` flags. An overflow counter counts keys that did not fit (256) and log lines past 4 MiB. Observation ids are the witness's own sequence. They are not program event ids. The layout is `os_events_schema` 1. Trace format stays 4. See [TRACE-FORMAT.md](TRACE-FORMAT.md).
+
+What a recorded witness still does not see:
+
+- the clock
+- file contents, or writes that are not opens of a watched path
+- DNS answers (a connect shows the address the process used, not the name it looked up)
+- unix-domain sockets
+- a rename or a hard link onto a watched path (the open of the new name is what would match)
+- argv of an exec (the path is stored, the argument vector is not)
+- calls the list does not include
+
+`inferred` means the path was relative, or it was relative to a directory fd other than the current directory, or a `capset` was seen and its capability bits were not decoded. `truncated` means the stored key was cut. The watch list is credential files, key files, and a few persistence paths (`/etc/shadow`, `sudoers`, cron, `ld.so.preload`, `.netrc`, `.ssh/id_*`, and the same kind of path). The exact patterns are `watched()` in `src/sensorium/record/os_witness_parse.py`.
+
+The witness follows the sensorium process and its children, so a syscall the recorder itself makes is in the same log. The recorder does not connect out. Its own launch exec is not an aggregate. It does run `git` while writing repository metadata, and that PATH search shows up as exec aggregates, including entries that were not executable. This is not a kernel proof. A process that can escape ptrace, or that calls a syscall the list does not name, is outside what stage 1 records. The design is in the same spirit as a kernel observation table (keyed counts, first and last, an overflow counter, inferred and truncated flags). No code was taken from that work, and nothing here loads a custom kernel or a TPM.

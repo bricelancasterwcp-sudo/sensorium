@@ -9,6 +9,11 @@ from sensorium import paths
 
 TRACE_FORMAT = 4
 
+# Shape of the optional os_events table and its meta keys. Program traces
+# stay at TRACE_FORMAT 4 (format 5 is the model-trace number). A higher
+# os_events_schema is a layout this process must not guess at.
+OS_EVENTS_SCHEMA = 1
+
 # The languages this sensorium has a vocabulary column for
 # (`query/vocab._TABLES`). A trace naming any other is refused at open,
 # ONCE, rather than narrated in another language's words by every renderer
@@ -31,7 +36,13 @@ REQUIRED_META = ("run_id", "argv", "cwd", "env_hash", "start_ts", "end_ts",
 # which every reader prints as such -- never as zero, never as "predates".
 WITNESS_KEYS = {"threads": ("threads_started", "live_threads"),
                 "children": ("children", "spawn_syscalls", "audit_errors"),
-                "stdin": ("stdin_consumed",)}
+                "stdin": ("stdin_consumed",),
+                # Present only when capabilities.os_witness is true. A false
+                # declaration writes none of these, so a reader cannot turn
+                # a missing table into zero events.
+                "os_witness": ("os_events_schema", "os_events_status",
+                               "os_events_backend", "os_events_overflow",
+                               "os_events_detail")}
 
 
 class TraceFormatError(Exception):
@@ -221,6 +232,20 @@ def open_trace(path: Path) -> sqlite3.Connection:
         raise TraceFormatError(
             f"{path} is trace format {fmt}, newer than this sensorium reads "
             f"(up to {TRACE_FORMAT}); upgrade sensorium to open it")
+    schema = get_meta(conn, "os_events_schema")
+    if schema is not None:
+        # bool is an int in Python. A JSON true is not a schema number.
+        if isinstance(schema, bool) or not isinstance(schema, int):
+            conn.close()
+            raise TraceFormatError(
+                f"{path} has os_events_schema {schema!r}, which is not an "
+                f"integer this sensorium can read")
+        if schema > OS_EVENTS_SCHEMA:
+            conn.close()
+            raise TraceFormatError(
+                f"{path} is os_events schema {schema}, newer than this "
+                f"sensorium reads (up to {OS_EVENTS_SCHEMA}); upgrade "
+                f"sensorium to open it")
     if fmt is not None and fmt >= 4:
         missing = missing_required(conn)
         if missing:

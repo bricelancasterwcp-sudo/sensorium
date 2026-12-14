@@ -53,6 +53,20 @@ class Frame:
 
 
 @dataclass(frozen=True)
+class OsEvent:
+    """One bounded OS-witness aggregate. `first_event_id` and `last_event_id`
+    are witness observation ids, not `events.id`."""
+    id: int
+    kind: str
+    key: str
+    count: int
+    first_event_id: int
+    last_event_id: int
+    inferred: bool
+    truncated: bool
+
+
+@dataclass(frozen=True)
 class FrameState:
     """How a frame ended, DERIVED from evidence (spec D2): returned | raised |
     cancelled | abandoned | thrown | suspended | open. `line` is the parked
@@ -109,6 +123,25 @@ class Trace:
     @property
     def meta(self) -> dict:
         return db.all_meta(self._c)
+
+    def os_events(self) -> list[OsEvent] | None:
+        """Aggregates from an OS witness.
+
+        None when the table was not created. An empty list means the table
+        exists and holds no rows (a witness that ran and kept nothing).
+        """
+        found = self._c.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='os_events'").fetchone()
+        if not found:
+            return None
+        rows = []
+        for row in self._c.execute(
+                "SELECT id, kind, key, count, first_event_id, last_event_id, "
+                "inferred, truncated FROM os_events "
+                "ORDER BY first_event_id, id"):
+            rows.append(OsEvent(*row[:6], bool(row[6]), bool(row[7])))
+        return rows
 
     def codes(self) -> list[Code]:
         if self._code_cache is None:

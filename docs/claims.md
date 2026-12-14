@@ -184,3 +184,9 @@ CPython recycles addresses.
   Counted too are the threads a run started and any malfunction of the hook.
   None of these is printed when it is zero: a printed `0` would read as proof
   nothing was started, which is exactly what it is not.
+- `capabilities.os_witness` is false unless `sensorium run --witness` was
+  passed. `info` prints `os events: not witnessed` and does not print
+  `0 aggregate(s)`. A witness that could not start (`unavailable`,
+  `blocked`, `pending`) says so in words. Status `recorded` with an empty
+  table is the measured zero. Observation ids on those rows are witness
+  ids, not program event ids.
