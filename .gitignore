@@ -19,3 +19,7 @@ daemon-ran.txt
 # symlinks, which pip refuses to unpack, so the pattern has to be here.
 target/
 node_modules/
+
+# Agent session artifacts
+.scratch/
+.witness/
