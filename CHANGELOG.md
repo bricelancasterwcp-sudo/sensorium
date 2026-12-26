@@ -5,6 +5,7 @@
 Python package version stays **0.18.4**. `TRACE_FORMAT` stays **4**. OS-event records are `os_events_schema` **1**. Nothing here is a release.
 
 - **`sensorium run --witness`.** Optional OS-event witness for a Python run: execs, connects, opens of watched files, privilege changes. Off unless the flag is passed. The trace sets `capabilities.os_witness`. False prints as not witnessed, never as zero events. Aggregates are bounded (key, count, first and last observation id, `inferred`, `truncated`) with `os_events_overflow`. Strace is the default. `--witness-backend bpftrace` is the other path. A missing tool or a blocked ptrace does not fail the run. The trace and stderr say why. Stage 1 does not wrap Rust, TypeScript, or C runs. No custom kernel, no TPM.
+- **GPU witness contract (`gpu_events_schema` 1).** Optional tables `gpu_events`, `gpu_gaps` and `gpu_procs` on a format-4 trace, created only when a recorded GPU witness is attached. `TRACE_FORMAT` stays 4. `open_trace` refuses a newer or non-integer `gpu_events_schema`. `lang: "native"` is accepted for a process-tree GPU trace. Raw GPU records stay out of SQLite by default. See [`docs/trace-format/GPU-EVENTS.md`](docs/trace-format/GPU-EVENTS.md).
 
 ## 0.18.4 — 2026-11-20
 

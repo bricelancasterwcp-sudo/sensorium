@@ -14,14 +14,21 @@ TRACE_FORMAT = 4
 # os_events_schema is a layout this process must not guess at.
 OS_EVENTS_SCHEMA = 1
 
+# Shape of the optional GPU-witness tables (`gpu_events`, `gpu_gaps`,
+# `gpu_procs`) and their meta keys. Same rule as OS_EVENTS_SCHEMA: not
+# part of SCHEMA, created only when a recorded GPU witness is attached.
+GPU_EVENTS_SCHEMA = 1
+
 # The languages this sensorium has a vocabulary column for
 # (`query/vocab._TABLES`). A trace naming any other is refused at open,
 # ONCE, rather than narrated in another language's words by every renderer
 # in turn: until S5 an unknown `lang` fell back to the Python column, which
 # told a reader of such a trace about `asyncio tasks` and `python ?`. The
 # order is the order the columns were written, and it is the order the
-# refusal lists them in.
-KNOWN_LANGS = ("python", "rust", "typescript", "c")
+# refusal lists them in. `native` is a process-tree trace from
+# `sensorium gpu run`: no program events, GPU witness only. An older
+# sensorium refuses it by the unknown-lang rule.
+KNOWN_LANGS = ("python", "rust", "typescript", "c", "native")
 
 # Keys a finalized format-4 trace MUST carry (spec §5.1). Every reader
 # defaults these when absent; on a trace that claims `incomplete = False`
@@ -42,7 +49,60 @@ WITNESS_KEYS = {"threads": ("threads_started", "live_threads"),
                 # a missing table into zero events.
                 "os_witness": ("os_events_schema", "os_events_status",
                                "os_events_backend", "os_events_overflow",
-                               "os_events_detail")}
+                               "os_events_detail"),
+                # Present only when capabilities.gpu_witness is true. A false
+                # declaration writes none of these, so a reader cannot turn
+                # a missing table into zero kernels.
+                "gpu_witness": ("gpu_events_schema", "gpu_events_status",
+                                "gpu_events_backend", "gpu_events_overflow",
+                                "gpu_events_detail")}
+
+
+# Optional GPU-witness tables. Not part of SCHEMA. Created only when a
+# recorded GPU witness is attached. Raw CUPTI records stay out of SQLite.
+GPU_TABLES = """
+CREATE TABLE IF NOT EXISTS gpu_events (
+  id INTEGER PRIMARY KEY,
+  pid INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  key TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  total_ns INTEGER NOT NULL,
+  min_ns INTEGER NOT NULL,
+  max_ns INTEGER NOT NULL,
+  bytes INTEGER,
+  graph_count INTEGER NOT NULL,
+  first_obs_id INTEGER NOT NULL,
+  last_obs_id INTEGER NOT NULL,
+  first_ts_ns INTEGER NOT NULL,
+  last_ts_ns INTEGER NOT NULL,
+  truncated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS gpu_gaps (
+  id INTEGER PRIMARY KEY,
+  pid INTEGER NOT NULL,
+  device_id INTEGER NOT NULL,
+  start_ts_ns INTEGER NOT NULL,
+  end_ts_ns INTEGER NOT NULL,
+  dur_ns INTEGER NOT NULL,
+  before_kind TEXT,
+  before_name TEXT,
+  after_kind TEXT,
+  after_name TEXT
+);
+CREATE TABLE IF NOT EXISTS gpu_procs (
+  pid INTEGER PRIMARY KEY,
+  ppid INTEGER,
+  role TEXT NOT NULL,
+  exe TEXT,
+  loaded INTEGER NOT NULL,
+  cuda_initialized INTEGER NOT NULL,
+  flushed INTEGER NOT NULL,
+  kernels INTEGER NOT NULL,
+  dropped INTEGER,
+  anchors INTEGER NOT NULL
+);
+"""
 
 
 class TraceFormatError(Exception):
@@ -232,20 +292,10 @@ def open_trace(path: Path) -> sqlite3.Connection:
         raise TraceFormatError(
             f"{path} is trace format {fmt}, newer than this sensorium reads "
             f"(up to {TRACE_FORMAT}); upgrade sensorium to open it")
-    schema = get_meta(conn, "os_events_schema")
-    if schema is not None:
-        # bool is an int in Python. A JSON true is not a schema number.
-        if isinstance(schema, bool) or not isinstance(schema, int):
-            conn.close()
-            raise TraceFormatError(
-                f"{path} has os_events_schema {schema!r}, which is not an "
-                f"integer this sensorium can read")
-        if schema > OS_EVENTS_SCHEMA:
-            conn.close()
-            raise TraceFormatError(
-                f"{path} is os_events schema {schema}, newer than this "
-                f"sensorium reads (up to {OS_EVENTS_SCHEMA}); upgrade "
-                f"sensorium to open it")
+    _refuse_optional_schema(conn, path, "os_events_schema",
+                            OS_EVENTS_SCHEMA, "os_events")
+    _refuse_optional_schema(conn, path, "gpu_events_schema",
+                            GPU_EVENTS_SCHEMA, "gpu_events")
     if fmt is not None and fmt >= 4:
         missing = missing_required(conn)
         if missing:
@@ -270,6 +320,80 @@ def open_trace(path: Path) -> sqlite3.Connection:
             f"sensorium ({_version()}) has no vocabulary for "
             f"({', '.join(KNOWN_LANGS)}); upgrade sensorium to read it")
     return conn
+
+
+def _refuse_optional_schema(conn: sqlite3.Connection, path: Path, key: str,
+                            current: int, label: str) -> None:
+    """Refuse a present optional-table schema this process must not guess.
+
+    Absence of the key is an ordinary format-4 trace. A bool is not an
+    integer here: JSON true is not a schema number. A higher integer is a
+    layout newer than this sensorium reads.
+    """
+    schema = get_meta(conn, key)
+    if schema is None:
+        return
+    if isinstance(schema, bool) or not isinstance(schema, int):
+        conn.close()
+        raise TraceFormatError(
+            f"{path} has {key} {schema!r}, which is not an "
+            f"integer this sensorium can read")
+    if schema > current:
+        conn.close()
+        raise TraceFormatError(
+            f"{path} is {label} schema {schema}, newer than this "
+            f"sensorium reads (up to {current}); upgrade "
+            f"sensorium to open it")
+
+
+def create_gpu_tables(conn: sqlite3.Connection) -> None:
+    """Create the optional GPU-witness tables. Never part of SCHEMA.
+
+    Call only when a recorded GPU witness is being attached. Absence of
+    the tables means they were not written.
+    """
+    conn.executescript(GPU_TABLES)
+
+
+def write_gpu_events(conn: sqlite3.Connection, rows) -> None:
+    """Replace `gpu_events` with `rows`. The table must already exist."""
+    conn.execute("DELETE FROM gpu_events")
+    conn.executemany(
+        "INSERT INTO gpu_events (id, pid, kind, key, count, total_ns, "
+        "min_ns, max_ns, bytes, graph_count, first_obs_id, last_obs_id, "
+        "first_ts_ns, last_ts_ns, truncated) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [(row.id, row.pid, row.kind, row.key, row.count, row.total_ns,
+          row.min_ns, row.max_ns, row.bytes, row.graph_count,
+          row.first_obs_id, row.last_obs_id, row.first_ts_ns, row.last_ts_ns,
+          int(row.truncated))
+         for row in rows])
+
+
+def write_gpu_gaps(conn: sqlite3.Connection, rows) -> None:
+    """Replace `gpu_gaps` with `rows`. The table must already exist."""
+    conn.execute("DELETE FROM gpu_gaps")
+    conn.executemany(
+        "INSERT INTO gpu_gaps (id, pid, device_id, start_ts_ns, end_ts_ns, "
+        "dur_ns, before_kind, before_name, after_kind, after_name) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        [(row.id, row.pid, row.device_id, row.start_ts_ns, row.end_ts_ns,
+          row.dur_ns, row.before_kind, row.before_name, row.after_kind,
+          row.after_name)
+         for row in rows])
+
+
+def write_gpu_procs(conn: sqlite3.Connection, rows) -> None:
+    """Replace `gpu_procs` with `rows`. The table must already exist."""
+    conn.execute("DELETE FROM gpu_procs")
+    conn.executemany(
+        "INSERT INTO gpu_procs (pid, ppid, role, exe, loaded, "
+        "cuda_initialized, flushed, kernels, dropped, anchors) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        [(row.pid, row.ppid, row.role, row.exe, int(row.loaded),
+          int(row.cuda_initialized), int(row.flushed), row.kernels,
+          row.dropped, row.anchors)
+         for row in rows])
 
 
 def _recorder_name(conn: sqlite3.Connection) -> str:

@@ -31,8 +31,9 @@ A THIRD LANGUAGE, AND THE REFUSAL OF A FOURTH (amended 2026-09-09, S5)
 `TYPESCRIPT` is the third column, and it says only what a `sensorium-ts`
 trace actually holds (`typescript/HONESTY.md` sections 1 to 6). `C` is
 the fourth: OS threads, signal crashes, and functions compiled with
-`-finstrument-functions`. The lookup stays strict for any `lang` this
-table does not name.
+`-finstrument-functions`. `NATIVE` is the fifth: a process-tree trace
+from `sensorium gpu run`, with no program events. The lookup stays
+strict for any `lang` this table does not name.
 
 Until S5 `terms()` FELL BACK to `PYTHON` for a `lang` no table knew. That
 was defensible only while no trace could carry an unknown value; it is a
@@ -579,8 +580,58 @@ C = Terms(
                      "where the block that bound it ends"),
 )
 
+# A process-tree trace from `sensorium gpu run`. No program events, so the
+# words name the witnessed processes rather than borrowing Python's.
+NATIVE = Terms(
+    lang="native",
+    task_noun="process",
+    task_noun_plural="process(es)",
+    stream_scope="processes",
+    task_article="a",
+    thread_origin="as OS threads of the witnessed process tree",
+    harness_thread=None,
+    unnamed_task="(unnamed process)",
+    numbered_task_note="process(es) with no name",
+    default_name_note=None,
+    no_rerun_note="no rerun was attempted; a native GPU trace has no refocus",
+    refocus_blind_spots=(
+        "no program events",
+        "GPU activity from CUPTI only",
+    ),
+    blind_spot_scope=(
+        "what sensorium sees at all: a native process tree witnessed for "
+        "GPU activity. Nothing else. No verdict here -- MATCH, DIVERGED "
+        "or REFUSED -- says anything about:"),
+    blind_spot_threads=(
+        "  - any thread: a native GPU trace records no program events, so "
+        "it leaves no fingerprint"),
+    blind_spot_outside=(
+        "  - any program code: this trace holds no CALL, RETURN, RAISE or "
+        "HANDLED events"),
+    blind_spot_footprint=(
+        "  - the GPU witness's own footprint: CUPTI activity injection, so "
+        "an instrument that changes timings leaves no mark on a fingerprint "
+        "this trace does not have"),
+    blind_spot_tasks="processes",
+    timeline_hint="a native GPU trace writes no LINE events",
+    dbg_dialect=None,
+    site_spelling="module",
+    identity_basis="none",
+    rerun_command="sensorium gpu run -- {command}",
+    command_key="argv",
+    interp_key="recorder",
+    interp_fmt="recorder: {}",
+    kind_labels=MappingProxyType({}),
+    exceptions_refusal=(
+        "exceptions on a native trace need program events; this recording "
+        "holds a process tree and a GPU witness, not CALL/RETURN/RAISE"),
+    scope_exit_note=("at those sites it was not bound yet, or had gone out of "
+                     "scope again: a name leaves scope",
+                     "where the block that bound it ends"),
+)
+
 _TABLES = {PYTHON.lang: PYTHON, RUST.lang: RUST, TYPESCRIPT.lang: TYPESCRIPT,
-           C.lang: C}
+           C.lang: C, NATIVE.lang: NATIVE}
 
 
 def terms(trace) -> Terms:

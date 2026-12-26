@@ -67,6 +67,57 @@ class OsEvent:
 
 
 @dataclass(frozen=True)
+class GpuEvent:
+    """One bounded GPU-witness aggregate. `first_obs_id` and `last_obs_id`
+    are GPU witness observation ids, not `events.id`."""
+    id: int
+    pid: int
+    kind: str
+    key: str
+    count: int
+    total_ns: int
+    min_ns: int
+    max_ns: int
+    bytes: int | None
+    graph_count: int
+    first_obs_id: int
+    last_obs_id: int
+    first_ts_ns: int
+    last_ts_ns: int
+    truncated: bool
+
+
+@dataclass(frozen=True)
+class GpuGap:
+    """One of the longest GPU-idle gaps for a process and device."""
+    id: int
+    pid: int
+    device_id: int
+    start_ts_ns: int
+    end_ts_ns: int
+    dur_ns: int
+    before_kind: str | None
+    before_name: str | None
+    after_kind: str | None
+    after_name: str | None
+
+
+@dataclass(frozen=True)
+class GpuProc:
+    """One process the GPU witness loaded into, or an unattributed file."""
+    pid: int
+    ppid: int | None
+    role: str
+    exe: str | None
+    loaded: bool
+    cuda_initialized: bool
+    flushed: bool
+    kernels: int
+    dropped: int | None
+    anchors: int
+
+
+@dataclass(frozen=True)
 class FrameState:
     """How a frame ended, DERIVED from evidence (spec D2): returned | raised |
     cancelled | abandoned | thrown | suspended | open. `line` is the parked
@@ -141,6 +192,51 @@ class Trace:
                 "inferred, truncated FROM os_events "
                 "ORDER BY first_event_id, id"):
             rows.append(OsEvent(*row[:6], bool(row[6]), bool(row[7])))
+        return rows
+
+    def _optional_table(self, name: str) -> bool:
+        return bool(self._c.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            (name,)).fetchone())
+
+    def gpu_events(self) -> list[GpuEvent] | None:
+        """Aggregates from a GPU witness.
+
+        None when the table was not created. An empty list means the table
+        exists and holds no rows (a witness that ran and kept nothing).
+        """
+        if not self._optional_table("gpu_events"):
+            return None
+        rows = []
+        for row in self._c.execute(
+                "SELECT id, pid, kind, key, count, total_ns, min_ns, max_ns, "
+                "bytes, graph_count, first_obs_id, last_obs_id, first_ts_ns, "
+                "last_ts_ns, truncated FROM gpu_events "
+                "ORDER BY pid, first_obs_id, id"):
+            rows.append(GpuEvent(*row[:14], bool(row[14])))
+        return rows
+
+    def gpu_gaps(self) -> list[GpuGap] | None:
+        """Longest GPU-idle gaps. None when the table was not created."""
+        if not self._optional_table("gpu_gaps"):
+            return None
+        return [GpuGap(*row) for row in self._c.execute(
+            "SELECT id, pid, device_id, start_ts_ns, end_ts_ns, dur_ns, "
+            "before_kind, before_name, after_kind, after_name FROM gpu_gaps "
+            "ORDER BY dur_ns DESC, id")]
+
+    def gpu_procs(self) -> list[GpuProc] | None:
+        """Per-process GPU-witness rows. None when the table was not created."""
+        if not self._optional_table("gpu_procs"):
+            return None
+        rows = []
+        for row in self._c.execute(
+                "SELECT pid, ppid, role, exe, loaded, cuda_initialized, "
+                "flushed, kernels, dropped, anchors FROM gpu_procs "
+                "ORDER BY pid"):
+            rows.append(GpuProc(
+                row[0], row[1], row[2], row[3], bool(row[4]), bool(row[5]),
+                bool(row[6]), row[7], row[8], row[9]))
         return rows
 
     def codes(self) -> list[Code]:
