@@ -53,6 +53,12 @@ packages = ["src/sensorium"]
 # The C runtime source. Not a Python package. A wheel lays it where
 # `sensorium c` can compile against it without the checkout.
 "c/rt/sensorium_c_rt.c" = "sensorium/_c/rt/sensorium_c_rt.c"
+# The GPU witness injector. Not a Python package. A wheel lays the
+# sources where `sensorium.gpu.pkg` can compile against the installed
+# cupti.h without the checkout.
+"c/gpu_witness/sensorium_gpu_witness.c" = "sensorium/_gpu/gpu_witness/sensorium_gpu_witness.c"
+"c/gpu_witness/FORMAT.md" = "sensorium/_gpu/gpu_witness/FORMAT.md"
+"c/gpu_witness/Makefile" = "sensorium/_gpu/gpu_witness/Makefile"
 # The agent skill. Not a Python module. `sensorium skill` copies this
 # file; a wheel has no checkout `skills/` tree to read.
 "skills/sensorium/SKILL.md" = "sensorium/_skill/SKILL.md"
@@ -67,6 +73,9 @@ packages = ["src/sensorium"]
 # Same file, still at its source path, so a wheel built from this sdist
 # can apply the mapping above. pkg.py also walks up to c/rt/.
 "c/rt/sensorium_c_rt.c" = "c/rt/sensorium_c_rt.c"
+"c/gpu_witness/sensorium_gpu_witness.c" = "c/gpu_witness/sensorium_gpu_witness.c"
+"c/gpu_witness/FORMAT.md" = "c/gpu_witness/FORMAT.md"
+"c/gpu_witness/Makefile" = "c/gpu_witness/Makefile"
 "skills/sensorium/SKILL.md" = "skills/sensorium/SKILL.md"
 
 [tool.pytest.ini_options]
